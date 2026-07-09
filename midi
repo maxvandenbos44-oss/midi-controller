@@ -1,0 +1,679 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>DDJ-FLX4 MIDI Monitor — live controllerweergave</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#0a0b0d;
+    --panel:#15171a;
+    --panel-2:#1b1e22;
+    --recess:#050506;
+    --edge:#000000;
+    --text:#e8e6e1;
+    --text-dim:#8a8d93;
+    --text-dim2:#5d6066;
+    --accent:#ff7a2e;
+    --accent-glow:rgba(255,122,46,.55);
+    --ok:#3ddc84;
+    --bad:#ff5050;
+    --display-font:'Barlow Condensed',"Arial Narrow",sans-serif;
+    --mono-font:'IBM Plex Mono',Consolas,monospace;
+  }
+  *{box-sizing:border-box;}
+  html,body{margin:0;padding:0;background:var(--bg);color:var(--text);font-family:var(--display-font);}
+  @media (prefers-reduced-motion: reduce){
+    *{transition:none !important; animation:none !important;}
+  }
+  button{font-family:var(--display-font);}
+  select{font-family:var(--mono-font);}
+
+  /* ---------- layout shell ---------- */
+  .page{max-width:1280px;margin:0 auto;padding:18px 18px 40px;}
+
+  header.topbar{
+    display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:16px;
+    padding:16px 20px; background:var(--panel); border:1px solid #000; border-radius:12px;
+    margin-bottom:18px;
+  }
+  .brand h1{margin:0; font-size:22px; font-weight:700; letter-spacing:.02em;}
+  .brand p{margin:2px 0 0; font-size:12.5px; color:var(--text-dim); font-family:var(--mono-font);}
+  .conn{display:flex; align-items:center; gap:10px; flex-wrap:wrap;}
+  .status{display:flex; align-items:center; gap:8px; font-family:var(--mono-font); font-size:12.5px; color:var(--text-dim);}
+  .status-dot{width:10px;height:10px;border-radius:50%;background:var(--bad);box-shadow:0 0 6px var(--bad);flex-shrink:0;}
+  .status-dot.on{background:var(--ok);box-shadow:0 0 8px var(--ok);}
+
+  .btn-primary,.btn-secondary{
+    border:1px solid #000; border-radius:8px; padding:10px 16px; font-size:13px; font-weight:600;
+    letter-spacing:.03em; cursor:pointer; color:var(--text);
+  }
+  .btn-primary{background:var(--accent); color:#1a0e00; box-shadow:0 0 0 1px rgba(0,0,0,.4), 0 2px 8px var(--accent-glow);}
+  .btn-primary:hover{filter:brightness(1.08);}
+  .btn-secondary{background:var(--panel-2);}
+  .btn-secondary.active{background:var(--accent); color:#1a0e00;}
+  select#device-select{
+    background:var(--panel-2); color:var(--text); border:1px solid #000; border-radius:8px; padding:9px 10px; font-size:12.5px; max-width:220px;
+  }
+  button:focus-visible, select:focus-visible{outline:2px solid var(--accent); outline-offset:2px;}
+
+  .legend{
+    display:flex; flex-wrap:wrap; gap:18px; padding:10px 16px; background:var(--panel);
+    border:1px solid #000; border-radius:12px; margin-bottom:18px; font-family:var(--mono-font);
+    font-size:11.5px; color:var(--text-dim);
+  }
+  .legend b{color:var(--text);}
+  .legend .sw{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px;vertical-align:-1px;}
+  .sw.live{background:var(--accent); box-shadow:0 0 5px var(--accent);}
+  .sw.ok{background:var(--ok); box-shadow:0 0 5px var(--ok);}
+
+  /* ---------- controller ---------- */
+  main.controller{
+    display:flex; gap:14px; align-items:flex-start; overflow-x:auto; padding-bottom:6px;
+  }
+  .deck-panel, .mixer-panel{
+    background:linear-gradient(180deg,var(--panel),#101214);
+    border:1px solid #000; border-radius:14px; padding:16px 14px;
+    box-shadow:0 6px 20px rgba(0,0,0,.5), inset 0 1px 0 rgba(255,255,255,.03);
+    flex-shrink:0;
+  }
+  .deck-panel{width:250px; display:flex; flex-direction:column; align-items:center; gap:10px;}
+  .mixer-panel{width:400px; display:flex; flex-direction:column; gap:14px;}
+
+  .deck-head{display:flex; align-items:center; justify-content:space-between; width:100%;}
+  .deck-title{font-size:13px; font-weight:700; letter-spacing:.12em; color:var(--text-dim);}
+
+  .btn-square{
+    padding:7px 10px; border-radius:6px; background:var(--panel-2); border:1px solid #000;
+    color:var(--text-dim); font-size:10.5px; letter-spacing:.06em; font-weight:600;
+    box-shadow:inset 0 2px 4px rgba(0,0,0,.7); user-select:none; cursor:default;
+  }
+  .btn-square.active{background:var(--accent); color:#1a0e00; box-shadow:0 0 10px var(--accent-glow);}
+
+  /* jogwheel */
+  .jogwheel{
+    width:184px;height:184px;border-radius:50%; margin:4px auto; position:relative;
+    background:#171a1d; border:6px solid #0c0d0e;
+    box-shadow:0 0 0 2px #000, inset 0 0 26px rgba(0,0,0,.6);
+    display:flex; align-items:center; justify-content:center;
+    transition:box-shadow 150ms ease;
+  }
+  .jogwheel::before{
+    content:""; position:absolute; inset:0; border-radius:50%;
+    background:repeating-radial-gradient(circle, #1c1f23 0px 5px, #22252a 5px 10px);
+    opacity:.9;
+  }
+  .jogwheel.touch{box-shadow:0 0 0 2px var(--accent), inset 0 0 26px rgba(255,122,46,.3);}
+  .jog-inner{
+    width:56%; height:56%; border-radius:50%; position:relative; z-index:1;
+    background:radial-gradient(circle at 32% 28%, #3c3f45, #141618 70%);
+    box-shadow:inset 0 0 12px rgba(0,0,0,.8);
+    transform:rotate(0deg); transition:box-shadow 150ms ease;
+  }
+  .jogwheel.spinning .jog-inner{box-shadow:inset 0 0 16px rgba(255,122,46,.4);}
+  .jog-notch{
+    position:absolute; top:9%; left:50%; width:7px; height:7px; border-radius:50%;
+    background:var(--accent); transform:translateX(-50%); box-shadow:0 0 6px var(--accent);
+  }
+  .jog-label{
+    position:absolute; top:50%; left:50%; transform:translate(-50%,-50%); z-index:2;
+    font-size:11px; letter-spacing:.16em; color:var(--text-dim2); pointer-events:none; font-weight:600;
+  }
+
+  .transport-row, .loop-row{display:flex; gap:8px; align-items:center; justify-content:center;}
+  .btn-round{
+    width:50px;height:50px;border-radius:50%; background:var(--panel-2); border:1px solid #000;
+    color:var(--text-dim); font-size:9.5px; letter-spacing:.03em; font-weight:600;
+    display:flex; align-items:center; justify-content:center; text-align:center;
+    box-shadow:inset 0 2px 4px rgba(0,0,0,.7); user-select:none; cursor:default; line-height:1.1;
+  }
+  .btn-round.small{width:36px;height:36px;font-size:8.5px;}
+  .btn-round.active{background:var(--accent); color:#1a0e00; box-shadow:0 0 14px var(--accent-glow), inset 0 1px 2px rgba(255,255,255,.4);}
+
+  .pads-wrap{display:flex; flex-direction:column; align-items:center; gap:4px;}
+  .pads-label{font-size:10px; letter-spacing:.14em; color:var(--text-dim2); font-weight:600;}
+  .pads{display:grid; grid-template-columns:repeat(4,1fr); gap:6px; width:186px;}
+  .pad{
+    aspect-ratio:1; border-radius:6px; background:var(--panel-2); border:1px solid #000;
+    box-shadow:inset 0 2px 4px rgba(0,0,0,.7); display:flex; align-items:center; justify-content:center;
+    font-family:var(--mono-font); font-size:11px; color:var(--text-dim);
+  }
+  .pad.active{background:var(--accent); color:#1a0e00; box-shadow:0 0 12px var(--accent-glow), inset 0 1px 2px rgba(255,255,255,.4);}
+
+  .deck-bottom{display:flex; align-items:center; gap:12px; margin-top:4px;}
+  .fader-label{font-size:9.5px; letter-spacing:.1em; color:var(--text-dim2); font-weight:600; display:block; text-align:center; margin-top:4px;}
+
+  .fader-vert{position:relative; width:16px; height:120px; background:var(--recess); border-radius:4px; margin:2px auto; box-shadow:inset 0 0 6px rgba(0,0,0,.85);}
+  .fader-vert.tall{height:150px;}
+  .fader-vert .fader-thumb{
+    position:absolute; left:-7px; width:30px; height:16px; border-radius:3px;
+    background:linear-gradient(#6b6b6b,#232323); border:1px solid #000; bottom:50%;
+    transition:bottom 60ms linear; box-shadow:0 1px 2px rgba(0,0,0,.6);
+  }
+  .fader-horiz{position:relative; width:230px; height:16px; background:var(--recess); border-radius:4px; box-shadow:inset 0 0 6px rgba(0,0,0,.85);}
+  .fader-horiz .fader-thumb{
+    position:absolute; top:-7px; width:16px; height:30px; border-radius:3px;
+    background:linear-gradient(#6b6b6b,#232323); border:1px solid #000; left:50%;
+    transition:left 60ms linear; box-shadow:0 1px 2px rgba(0,0,0,.6);
+  }
+
+  /* knobs */
+  .knob-control{display:flex; flex-direction:column; align-items:center; gap:4px;}
+  .knob-label{font-size:9.5px; letter-spacing:.08em; color:var(--text-dim2); text-transform:uppercase; text-align:center; font-weight:600; line-height:1.2;}
+  .knob-label small{color:var(--text-dim2); font-size:8px; letter-spacing:.05em;}
+  .knob{
+    position:relative; width:50px; height:50px; border-radius:50%; margin:0 auto;
+    background:linear-gradient(145deg,#2d3035,#14161a); border:1px solid #000;
+    box-shadow:inset 0 2px 5px rgba(0,0,0,.75), 0 1px 0 rgba(255,255,255,.04);
+  }
+  .knob.small{width:38px;height:38px;}
+  .knob-ptr{
+    position:absolute; top:9%; left:50%; width:3px; height:36%; background:var(--accent);
+    transform-origin:bottom center; transform:translateX(-50%) rotate(-135deg); border-radius:2px;
+    box-shadow:0 0 4px var(--accent); transition:transform 60ms linear;
+  }
+  .knob-control.decorative .knob-label{color:var(--text-dim2);}
+  .knob-control.decorative .knob-ptr{background:#5a5d63; box-shadow:none;}
+
+  /* mixer internals */
+  .mixer-top{display:flex; align-items:center; justify-content:space-around; gap:10px;}
+  .browse-control{display:flex; flex-direction:column; align-items:center; gap:4px;}
+  #browse-knob.active{box-shadow:0 0 0 2px var(--accent), inset 0 2px 5px rgba(0,0,0,.75);}
+
+  .mixer-channels{display:flex; justify-content:space-between; gap:18px; padding:0 6px;}
+  .channel-strip{display:flex; flex-direction:column; align-items:center; gap:10px; flex:1;}
+  .channel-title{font-size:11px; letter-spacing:.14em; color:var(--text-dim); font-weight:700;}
+
+  .mixer-bottom{display:flex; align-items:flex-end; justify-content:space-between; gap:14px;}
+  .crossfader-wrap{display:flex; flex-direction:column; align-items:center; gap:6px; flex:1;}
+  .beatfx-box{
+    display:flex; flex-direction:column; align-items:center; gap:8px; padding:8px 10px;
+    border:1px solid #000; border-radius:8px; background:var(--panel-2);
+  }
+  .beatfx-title{font-size:9.5px; letter-spacing:.14em; color:var(--text-dim2); font-weight:700;}
+  .beatfx-row{display:flex; align-items:center; gap:8px;}
+  .pip{width:12px;height:12px;border-radius:50%; background:#111; border:1px solid #000; box-shadow:inset 0 1px 2px rgba(0,0,0,.7);}
+  .pip.active{background:var(--accent); box-shadow:0 0 8px var(--accent-glow);}
+  #beatfx-onoff.active{background:var(--accent); color:#1a0e00;}
+
+  /* ---------- MIDI log ---------- */
+  section.log-panel{
+    margin-top:20px; background:var(--panel); border:1px solid #000; border-radius:12px; padding:14px 16px;
+  }
+  .log-head{display:flex; align-items:center; justify-content:space-between; gap:10px; margin-bottom:8px; flex-wrap:wrap;}
+  .log-head h2{font-size:14px; margin:0; letter-spacing:.04em;}
+  .log-head p{margin:2px 0 0; font-size:11.5px; color:var(--text-dim); font-family:var(--mono-font);}
+  #midi-log{
+    height:220px; overflow-y:auto; background:var(--recess); border-radius:8px; border:1px solid #000;
+    padding:8px 10px; font-family:var(--mono-font); font-size:11.5px; line-height:1.7;
+  }
+  .log-row{color:var(--text-dim); white-space:pre;}
+  .log-row.unmapped{color:var(--text-dim2);}
+  #midi-log:empty::before{content:"Nog geen MIDI-berichten ontvangen. Verbind je DDJ-FLX4 en beweeg een knop of fader.";}
+
+  footer.help{
+    margin-top:18px; background:var(--panel); border:1px solid #000; border-radius:12px; padding:14px 16px;
+    font-size:12.5px; color:var(--text-dim); font-family:var(--mono-font); line-height:1.6;
+  }
+  footer.help b{color:var(--text);}
+
+  @media (max-width:900px){
+    .mixer-panel{width:320px;}
+    .deck-panel{width:220px;}
+  }
+</style>
+</head>
+<body>
+<div class="page">
+
+  <header class="topbar">
+    <div class="brand">
+      <h1>DDJ-FLX4 MIDI Monitor</h1>
+      <p>Live weergave van je Pioneer DDJ-FLX4 · alles lokaal in je browser, niets verstuurd naar internet</p>
+    </div>
+    <div class="conn">
+      <button id="connect-btn" class="btn-primary" type="button">Verbind met controller</button>
+      <select id="device-select"><option value="">— nog niet verbonden —</option></select>
+      <div class="status"><span class="status-dot" id="status-dot"></span><span id="status-text">Niet verbonden</span></div>
+      <button id="demo-btn" class="btn-secondary" type="button">Demo-modus starten</button>
+    </div>
+  </header>
+
+  <section class="legend">
+    <span><span class="sw ok"></span><b>Groen bolletje</b> = browser is verbonden met een MIDI-apparaat</span>
+    <span><span class="sw live"></span><b>Oranje</b> = deze knop/pad/knop wordt op dit moment bewogen of ingedrukt</span>
+    <span><b>“analoog”</b>-knoppen (Master, Mic) sturen geen MIDI-signaal — dat regelt de controller zelf, dus die blijven altijd stilstaan.</span>
+  </section>
+
+  <main class="controller">
+    <section class="deck-panel" id="deck0"></section>
+
+    <section class="mixer-panel">
+      <div class="mixer-top">
+        <div class="browse-control">
+          <div class="knob small" id="browse-knob"><div class="knob-ptr" id="browse-marker"></div></div>
+          <span class="knob-label">Browse</span>
+        </div>
+        <div class="knob-control decorative">
+          <div class="knob"><div class="knob-ptr" style="transform:translateX(-50%) rotate(-40deg)"></div></div>
+          <span class="knob-label">Master<br><small>analoog</small></span>
+        </div>
+        <div class="knob-control decorative">
+          <div class="knob"><div class="knob-ptr" style="transform:translateX(-50%) rotate(-135deg)"></div></div>
+          <span class="knob-label">Mic<br><small>analoog</small></span>
+        </div>
+      </div>
+
+      <div class="mixer-channels">
+        <div class="channel-slot" id="channel0"></div>
+        <div class="channel-slot" id="channel1"></div>
+      </div>
+
+      <div class="mixer-bottom">
+        <div class="knob-control">
+          <div class="knob"><div class="knob-ptr" id="headphonemix-ptr"></div></div>
+          <span class="knob-label">Phones mix</span>
+        </div>
+        <div class="crossfader-wrap">
+          <div class="fader-horiz" id="crossfader-track"><div class="fader-thumb" id="crossfader-thumb"></div></div>
+          <span class="fader-label">CROSSFADER</span>
+        </div>
+        <div class="beatfx-box">
+          <span class="beatfx-title">BEAT FX</span>
+          <div class="beatfx-row">
+            <div class="pip" id="beatfx-select" title="FX select / links"></div>
+            <button type="button" class="btn-round small" id="beatfx-onoff">ON/OFF</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="deck-panel" id="deck1"></section>
+  </main>
+
+  <section class="log-panel">
+    <div class="log-head">
+      <div>
+        <h2>Live MIDI-log</h2>
+        <p>Elk bericht dat van de controller binnenkomt, ruwe waarde + waar het naartoe gemapt is.</p>
+      </div>
+      <button id="log-clear" class="btn-secondary" type="button">Wis log</button>
+    </div>
+    <div id="midi-log" aria-live="polite"></div>
+  </section>
+
+  <footer class="help">
+    <b>Kort:</b> klik “Verbind met controller”, sta MIDI-toegang toe in de melding van de browser, kies je DDJ-FLX4 in het lijstje als er meerdere apparaten zijn. Beweeg daarna iets op de controller — het beeld hierboven volgt live mee.
+    Werkt niets? Gebruik Chrome of Edge (geen Safari), sluit rekordbox/Serato even af zodat er geen twee programma's om het MIDI-poortje vechten, en check de live log hieronder om te zien of er überhaupt data binnenkomt.
+  </footer>
+
+</div>
+
+<script>
+(function(){
+  'use strict';
+
+  /* =========================================================
+     MIDI-mapping
+     Gebaseerd op de gedocumenteerde MIDI-implementatie van de
+     Pioneer DDJ-FLX4 (community-gedocumenteerd, o.a. via het
+     open-source project Mixxx). De hot-cue pads (noten 0x00-0x07)
+     volgen de gangbare Pioneer-conventie die ook op de DDJ-400
+     wordt gebruikt. Klopt een pad-lampje niet? Kijk in de live
+     MIDI-log onderaan de pagina welk notenummer er binnenkomt en
+     pas zo nodig de tabel hieronder aan.
+     ========================================================= */
+
+  // Kanaal 0 = Deck 1, kanaal 1 = Deck 2 (status 0x90-0x91 / 0xB0-0xB1)
+  const DECK_NOTE_MAP = {
+    0x0B:'play', 0x0C:'cue', 0x3F:'shift',
+    0x10:'loopin', 0x11:'loopout', 0x4D:'reloop',
+    0x51:'loopcallL', 0x53:'loopcallR',
+    0x58:'sync', 0x5C:'sync', 0x60:'temporange',
+    0x54:'hpcue', 0x68:'quantize',
+    0x36:'jogtouch', 0x67:'jogtouch',
+    0x00:'pad0', 0x01:'pad1', 0x02:'pad2', 0x03:'pad3',
+    0x04:'pad4', 0x05:'pad5', 0x06:'pad6', 0x07:'pad7'
+  };
+  const DECK_CC_MAP = {
+    0x00:'tempo', 0x04:'trim', 0x07:'eqhi', 0x0B:'eqmid', 0x0F:'eqlow', 0x13:'fader',
+    0x21:'jog', 0x22:'jog', 0x23:'jog', 0x29:'jog'
+  };
+
+  // Kanaal 6 = gedeelde mixer-secties (status 0x96 / 0xB6)
+  const SHARED_NOTE_MAP = { 0x41:'browsepress', 0x46:'load1', 0x47:'load2' };
+  const SHARED_CC_MAP   = { 0x40:'browse', 0x0C:'headphonemix', 0x1F:'crossfader', 0x17:'filter1', 0x18:'filter2' };
+
+  // Kanaal 4 en 5 = Beat FX-sectie (status 0x94 / 0x95)
+  const FX_NOTE_MAP_4 = { 0x47:'beatfxonoff', 0x63:'beatfxnext', 0x64:'beatfxprev', 0x4A:'beatfxleft' };
+  const FX_NOTE_MAP_5 = { 0x47:'beatfxonoff' };
+
+  /* ---------- HTML-opbouw van de tekening ---------- */
+
+  function buildDeck(i){
+    let pads = '';
+    for(let p=0;p<8;p++){ pads += `<div class="pad" id="d${i}-pad-${p}">${p+1}</div>`; }
+    return `
+      <div class="deck-head">
+        <span class="deck-title">DECK ${i+1}</span>
+        <button type="button" class="btn-square" id="d${i}-btn-shift">SHIFT</button>
+      </div>
+      <div class="jogwheel" id="d${i}-jogwheel">
+        <div class="jog-inner" id="d${i}-jog-inner">
+          <div class="jog-notch"></div>
+        </div>
+        <span class="jog-label">DECK ${i+1}</span>
+      </div>
+      <div class="transport-row">
+        <button type="button" class="btn-round" id="d${i}-btn-cue">CUE</button>
+        <button type="button" class="btn-round" id="d${i}-btn-play">PLAY /<br>PAUSE</button>
+        <button type="button" class="btn-round" id="d${i}-btn-sync">SYNC</button>
+      </div>
+      <div class="loop-row">
+        <button type="button" class="btn-round small" id="d${i}-btn-loopcallL">◄</button>
+        <button type="button" class="btn-round small" id="d${i}-btn-loopin">IN</button>
+        <button type="button" class="btn-round small" id="d${i}-btn-loopout">OUT</button>
+        <button type="button" class="btn-round small" id="d${i}-btn-reloop">RE</button>
+        <button type="button" class="btn-round small" id="d${i}-btn-loopcallR">►</button>
+      </div>
+      <div class="pads-wrap">
+        <span class="pads-label">HOT CUE</span>
+        <div class="pads">${pads}</div>
+      </div>
+      <div class="deck-bottom">
+        <div>
+          <div class="fader-vert" id="d${i}-tempo-track"><div class="fader-thumb" id="d${i}-tempo-thumb"></div></div>
+          <span class="fader-label">TEMPO</span>
+        </div>
+        <button type="button" class="btn-square" id="d${i}-btn-load">LOAD</button>
+      </div>
+    `;
+  }
+
+  function buildChannel(i){
+    const knob = (name,label) => `
+      <div class="knob-control">
+        <div class="knob"><div class="knob-ptr" id="d${i}-${name}-ptr"></div></div>
+        <span class="knob-label">${label}</span>
+      </div>`;
+    return `
+      <span class="channel-title">CH ${i+1}</span>
+      ${knob('trim','Trim')}
+      ${knob('eqhi','Hi')}
+      ${knob('eqmid','Mid')}
+      ${knob('eqlow','Low')}
+      ${knob('filter','CFX')}
+      <div class="fader-vert tall" id="d${i}-fader-track"><div class="fader-thumb" id="d${i}-fader-thumb"></div></div>
+      <span class="fader-label">FADER</span>
+      <button type="button" class="btn-round small" id="d${i}-btn-hpcue">CUE</button>
+    `;
+  }
+
+  /* ---------- helpers om het beeld bij te werken ---------- */
+
+  function setKnobRotation(id,value){
+    const el = document.getElementById(id);
+    if(!el) return;
+    const clamped = Math.max(0, Math.min(127, value));
+    const deg = -135 + (clamped/127)*270;
+    el.style.transform = `translateX(-50%) rotate(${deg}deg)`;
+  }
+  function setFaderThumb(id,value,horizontal){
+    const el = document.getElementById(id);
+    if(!el) return;
+    const pct = Math.max(0, Math.min(127, value))/127*100;
+    if(horizontal){ el.style.left = pct+'%'; } else { el.style.bottom = pct+'%'; }
+  }
+  function setButtonActive(id,on){
+    const el = document.getElementById(id);
+    if(!el) return;
+    el.classList.toggle('active', !!on);
+  }
+
+  function setDeckButton(deckIdx, ctrl, isOn){
+    if(ctrl.indexOf('pad')===0){
+      setButtonActive(`d${deckIdx}-pad-${ctrl.replace('pad','')}`, isOn);
+      return;
+    }
+    if(ctrl==='jogtouch'){
+      const wheel = document.getElementById(`d${deckIdx}-jogwheel`);
+      if(wheel) wheel.classList.toggle('touch', isOn);
+      return;
+    }
+    setButtonActive(`d${deckIdx}-btn-${ctrl}`, isOn);
+  }
+  function setDeckKnob(deckIdx, ctrl, value){
+    if(ctrl==='tempo'){ setFaderThumb(`d${deckIdx}-tempo-thumb`, value, false); return; }
+    if(ctrl==='fader'){ setFaderThumb(`d${deckIdx}-fader-thumb`, value, false); return; }
+    setKnobRotation(`d${deckIdx}-${ctrl}-ptr`, value);
+  }
+  function setSharedButton(ctrl, isOn){
+    if(ctrl==='browsepress'){ setButtonActive('browse-knob', isOn); return; }
+    if(ctrl==='load1'){ setButtonActive('d0-btn-load', isOn); return; }
+    if(ctrl==='load2'){ setButtonActive('d1-btn-load', isOn); return; }
+  }
+  function setSharedKnob(ctrl, value){
+    if(ctrl==='headphonemix'){ setKnobRotation('headphonemix-ptr', value); return; }
+    if(ctrl==='crossfader'){ setFaderThumb('crossfader-thumb', value, true); return; }
+    if(ctrl==='filter1'){ setKnobRotation('d0-filter-ptr', value); return; }
+    if(ctrl==='filter2'){ setKnobRotation('d1-filter-ptr', value); return; }
+  }
+  function setFxButton(ctrl, isOn){
+    if(ctrl==='beatfxonoff'){ setButtonActive('beatfx-onoff', isOn); return; }
+    if(isOn){
+      const el = document.getElementById('beatfx-select');
+      if(el){
+        el.classList.add('active');
+        clearTimeout(el._t);
+        el._t = setTimeout(()=>el.classList.remove('active'), 150);
+      }
+    }
+  }
+
+  const jogAngle = [0,0];
+  const jogTimer = [null,null];
+  function spinJog(deckIdx, raw){
+    const delta = raw<=63 ? raw : raw-128;
+    jogAngle[deckIdx] += delta*4;
+    const inner = document.getElementById(`d${deckIdx}-jog-inner`);
+    if(inner) inner.style.transform = `rotate(${jogAngle[deckIdx]}deg)`;
+    const wheel = document.getElementById(`d${deckIdx}-jogwheel`);
+    if(wheel){
+      wheel.classList.add('spinning');
+      clearTimeout(jogTimer[deckIdx]);
+      jogTimer[deckIdx] = setTimeout(()=>wheel.classList.remove('spinning'), 200);
+    }
+  }
+  let browseAngle = 0;
+  function spinBrowse(raw){
+    const delta = raw<=63 ? raw : raw-128;
+    browseAngle += delta*6;
+    setKnobRotationAbsolute('browse-marker', browseAngle);
+  }
+  function setKnobRotationAbsolute(id, deg){
+    const el = document.getElementById(id);
+    if(!el) return;
+    el.style.transform = `translateX(-50%) rotate(${deg}deg)`;
+  }
+
+  /* ---------- live MIDI-log ---------- */
+
+  const logEl = document.getElementById('midi-log');
+  function logMidi(status,d1,d2,ch,type,mapped){
+    const typeLabel = type===0x90 ? 'Note On ' : type===0x80 ? 'Note Off' : type===0xB0 ? 'CC      ' : ('0x'+type.toString(16));
+    const now = new Date();
+    const time = now.toLocaleTimeString('nl-NL',{hour12:false})+'.'+String(now.getMilliseconds()).padStart(3,'0');
+    const row = document.createElement('div');
+    row.className = 'log-row' + (mapped ? '' : ' unmapped');
+    const nrHex = '0x'+d1.toString(16).padStart(2,'0').toUpperCase();
+    row.textContent = `${time}  ch${ch+1}  ${typeLabel}  nr=${nrHex}  val=${d2}` + (mapped ? `  -> ${mapped}` : '  (niet gemapt)');
+    logEl.insertBefore(row, logEl.firstChild);
+    while(logEl.childElementCount>200){ logEl.removeChild(logEl.lastChild); }
+  }
+  document.getElementById('log-clear').addEventListener('click', ()=>{ logEl.innerHTML=''; });
+
+  /* ---------- MIDI-berichten verwerken ---------- */
+
+  function handleMIDIMessage(e){
+    const data = e.data;
+    if(!data || data.length<2) return;
+    const status = data[0];
+    if(status===0xFE || status===0xF8 || status===0xFA || status===0xFC) return; // clock / active sensing negeren
+
+    const d1 = data[1];
+    const d2 = data.length>2 ? data[2] : 0;
+    const type = status & 0xF0;
+    const ch = status & 0x0F;
+    let mapped = null;
+
+    if(type===0x90 || type===0x80){
+      const isNoteOn = (type===0x90) && d2>0;
+      if(ch===0 || ch===1){
+        const ctrl = DECK_NOTE_MAP[d1];
+        if(ctrl){ mapped = `deck${ch+1}.${ctrl}`; setDeckButton(ch, ctrl, isNoteOn); }
+      } else if(ch===6){
+        const ctrl = SHARED_NOTE_MAP[d1];
+        if(ctrl){ mapped = ctrl; setSharedButton(ctrl, isNoteOn); }
+      } else if(ch===4){
+        const ctrl = FX_NOTE_MAP_4[d1];
+        if(ctrl){ mapped = ctrl; setFxButton(ctrl, isNoteOn); }
+      } else if(ch===5){
+        const ctrl = FX_NOTE_MAP_5[d1];
+        if(ctrl){ mapped = ctrl; setFxButton(ctrl, isNoteOn); }
+      }
+    } else if(type===0xB0){
+      if(ch===0 || ch===1){
+        const ctrl = DECK_CC_MAP[d1];
+        if(ctrl==='jog'){ mapped = `deck${ch+1}.jog`; spinJog(ch, d2); }
+        else if(ctrl){ mapped = `deck${ch+1}.${ctrl}`; setDeckKnob(ch, ctrl, d2); }
+      } else if(ch===6){
+        const ctrl = SHARED_CC_MAP[d1];
+        if(ctrl==='browse'){ mapped = 'browse'; spinBrowse(d2); }
+        else if(ctrl){ mapped = ctrl; setSharedKnob(ctrl, d2); }
+      }
+    }
+
+    logMidi(status,d1,d2,ch,type,mapped);
+  }
+
+  /* ---------- verbinding met de browser MIDI-API ---------- */
+
+  let midiAccess = null;
+  let currentInput = null;
+
+  const connectBtn = document.getElementById('connect-btn');
+  const deviceSelect = document.getElementById('device-select');
+  const statusDot = document.getElementById('status-dot');
+  const statusText = document.getElementById('status-text');
+
+  function setStatus(on, text){
+    statusDot.classList.toggle('on', on);
+    statusText.textContent = text;
+  }
+
+  connectBtn.addEventListener('click', connectMIDI);
+
+  async function connectMIDI(){
+    if(!navigator.requestMIDIAccess){
+      setStatus(false, 'Web MIDI wordt niet ondersteund. Gebruik Chrome of Edge.');
+      return;
+    }
+    try{
+      midiAccess = await navigator.requestMIDIAccess({sysex:false});
+      midiAccess.onstatechange = populateDeviceList;
+      populateDeviceList();
+      connectBtn.textContent = 'Opnieuw zoeken';
+    }catch(err){
+      setStatus(false, 'Toegang geweigerd: '+err.message);
+    }
+  }
+
+  function populateDeviceList(){
+    const inputs = Array.from(midiAccess.inputs.values());
+    deviceSelect.innerHTML = '';
+    if(inputs.length===0){
+      deviceSelect.innerHTML = '<option value="">Geen MIDI-apparaten gevonden</option>';
+      setStatus(false, 'Geen apparaat gevonden. Sluit de DDJ-FLX4 aan via USB.');
+      return;
+    }
+    inputs.forEach((inp, idx)=>{
+      const opt = document.createElement('option');
+      opt.value = inp.id;
+      opt.textContent = inp.name || `MIDI-apparaat ${idx+1}`;
+      deviceSelect.appendChild(opt);
+    });
+    const flx = inputs.find(inp => /flx4|ddj/i.test(inp.name||''));
+    deviceSelect.value = flx ? flx.id : inputs[0].id;
+    attachToSelectedDevice();
+  }
+
+  deviceSelect.addEventListener('change', attachToSelectedDevice);
+
+  function attachToSelectedDevice(){
+    if(currentInput){ currentInput.onmidimessage = null; }
+    const id = deviceSelect.value;
+    if(!midiAccess || !id){ setStatus(false, 'Geen apparaat geselecteerd.'); return; }
+    const inp = midiAccess.inputs.get(id);
+    if(!inp){ setStatus(false, 'Apparaat niet gevonden.'); return; }
+    currentInput = inp;
+    currentInput.onmidimessage = handleMIDIMessage;
+    setStatus(true, 'Verbonden met '+(inp.name || 'MIDI-apparaat'));
+  }
+
+  /* ---------- demo-modus (test zonder controller) ---------- */
+
+  const demoBtn = document.getElementById('demo-btn');
+  let demoTimer = null;
+  demoBtn.addEventListener('click', ()=>{
+    if(demoTimer){
+      clearInterval(demoTimer); demoTimer = null;
+      demoBtn.textContent = 'Demo-modus starten';
+      demoBtn.classList.remove('active');
+      return;
+    }
+    demoBtn.textContent = 'Demo-modus stoppen';
+    demoBtn.classList.add('active');
+    demoTimer = setInterval(runDemoTick, 80);
+  });
+
+  function runDemoTick(){
+    const t = Date.now()/450;
+    for(let i=0;i<2;i++){
+      setDeckKnob(i,'trim', 64+Math.sin(t+i*2)*60);
+      setDeckKnob(i,'eqhi', 64+Math.sin(t*1.3+i*2)*60);
+      setDeckKnob(i,'eqmid',64+Math.sin(t*1.6+i*2)*60);
+      setDeckKnob(i,'eqlow',64+Math.sin(t*0.8+i*2)*60);
+      setSharedKnob(i===0?'filter1':'filter2', 64+Math.sin(t*1.1+i*2)*60);
+      setDeckKnob(i,'fader', 64+Math.sin(t*0.5+i)*60);
+      setDeckKnob(i,'tempo', 64+Math.sin(t*0.4+i)*50);
+      spinJog(i, Math.round(Math.sin(t*3+i)*20));
+      setDeckButton(i, `pad${Math.floor(t*2+i*4)%8}`, Math.floor(t*4)%2===0);
+    }
+    setSharedKnob('crossfader', 64+Math.sin(t*0.35)*60);
+    setSharedKnob('headphonemix', 64+Math.sin(t*0.7)*60);
+  }
+
+  /* ---------- opstarten ---------- */
+
+  document.getElementById('deck0').innerHTML = buildDeck(0);
+  document.getElementById('deck1').innerHTML = buildDeck(1);
+  document.getElementById('channel0').innerHTML = buildChannel(0);
+  document.getElementById('channel1').innerHTML = buildChannel(1);
+
+  ['trim','eqhi','eqmid','eqlow','filter'].forEach(k=>{
+    setKnobRotation(`d0-${k}-ptr`, 64);
+    setKnobRotation(`d1-${k}-ptr`, 64);
+  });
+  setKnobRotation('headphonemix-ptr', 64);
+  setFaderThumb('d0-fader-thumb', 100, false);
+  setFaderThumb('d1-fader-thumb', 100, false);
+  setFaderThumb('d0-tempo-thumb', 64, false);
+  setFaderThumb('d1-tempo-thumb', 64, false);
+  setFaderThumb('crossfader-thumb', 64, true);
+
+})();
+</script>
+</body>
+</html>
